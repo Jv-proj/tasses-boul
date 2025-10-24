@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tasse Personnalisée Noël - Boulanger</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="app"></div>
+
+    <script>
+        const App = {
+            isAdmin: false,
+            orders: [],
+            formData: {
+                name: '',
+                text: '',
+                image: null,
+                imagePreview: null
+            },
+            submitted: false,
+
+            async init() {
+                await this.loadOrders();
+                this.render();
+            },
+
+            async loadOrders() {
+                const stored = localStorage.getItem('boulanger-mug-orders');
+                this.orders = stored ? JSON.parse(stored) : [];
+            },
+
+            async saveOrders() {
+                localStorage.setItem('boulanger-mug-orders', JSON.stringify(this.orders));
+            },
+
+            handleImageUpload(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onloadend = () => {
+                        this.formData.image = reader.result;
+                        this.formData.imagePreview = reader.result;
+                        this.render();
+                    };
+                    reader.readAsDataURL(file);
+                }
+            },
+
+            async handleSubmit() {
+                if (!this.formData.name || !this.formData.text || !this.formData.image) {
+                    alert('Veuillez remplir tous les champs et ajouter une image');
+                    return;
+                }
+
+                const order = {
+                    id: Date.now(),
+                    name: this.formData.name,
+                    text: this.formData.text,
+                    image: this.formData.image,
+                    date: new Date().toLocaleDateString('fr-FR')
+                };
+
+                this.orders.push(order);
+                await this.saveOrders();
+                
+                this.formData = { name: '', text: '', image: null, imagePreview: null };
+                this.submitted = true;
+                this.render();
+                
+                setTimeout(() => {
+                    this.submitted = false;
+                    this.render();
+                }, 3000);
+            },
+
+            async deleteOrder(orderId) {
+                if (confirm('Supprimer cette commande ?')) {
+                    this.orders = this.orders.filter(o => o.id !== orderId);
+                    await this.saveOrders();
+                    this.render();
+                }
+            },
+
+            exportData() {
+                const csv = [
+                    ['Nom', 'Texte personnalisé', 'Date'],
+                    ...this.orders.map(o => [o.name, o.text, o.date])
+                ].map(row => row.join(';')).join('\n');
+
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'commandes-tasses-noel.csv';
+                a.click();
+            },
+
+            downloadImage(order) {
+                const a = document.createElement('a');
+                a.href = order.image;
+                a.download = `image-${order.name.replace(/\s+/g, '-')}.png`;
+                a.click();
+            },
+
+            render() {
+                const app = document.getElementById('app');
+                app.innerHTML = this.isAdmin ? this.renderAdmin() : this.renderForm();
+                this.attachEvents();
+            },
+
+            renderAdmin() {
+                return `
+                    <div class="min-h-screen bg-gray-50">
+                        <div class="bg-white border-b">
+                            <div class="max-w-6xl mx-auto px-6 py-6">
+                                <div class="flex justify-between items-center">
+                                    <div>
+                                        <h1 class="text-3xl font-light text-gray-900">Administration</h1>
+                                        <p class="text-gray-500 mt-1">Gestion des commandes de tasses</p>
+                                    </div>
+                                    <button onclick="App.isAdmin = false; App.render();" 
+                                            class="px-4 py-2 text-sm text-gray-600 hover:text-gray-900">
+                                        Retour au formulaire
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="max-w-6xl mx-auto px-6 py-8">
+                            <div class="flex justify-between items-center mb-6">
+                                <h2 class="text-xl font-light text-gray-900">
+                                    ${this.orders.length} commande${this.orders.length > 1 ? 's' : ''} enregistrée${this.orders.length > 1 ? 's' : ''}
+                                </h2>
+                                ${this.orders.length > 0 ? `
+                                    <button onclick="App.exportData()" 
+                                            class="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
+                                        📥 Exporter CSV
+                                    </button>
+                                ` : ''}
+                            </div>
+
+                            <div class="grid gap-4">
+                                ${this.orders.map(order => `
+                                    <div class="bg-white rounded-lg shadow-sm p-6 border">
+                                        <div class="flex justify-between items-start">
+                                            <div class="flex gap-6 flex-1">
+                                                <div class="w-32 h-32 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
+                                                    <img src="${order.image}" alt="Aperçu" class="w-full h-full object-cover">
+                                                </div>
+                                                <div class="flex-1">
+                                                    <h3 class="text-lg font-medium text-gray-900">${order.name}</h3>
+                                                    <p class="text-sm text-gray-500 mt-1">Commandé le ${order.date}</p>
+                                                    <div class="mt-4 p-3 bg-gray-50 rounded">
+                                                        <p class="text-sm text-gray-600 font-medium">Texte personnalisé:</p>
+                                                        <p class="text-gray-900 mt-1">${order.text}</p>
+                                                    </div>
+                                                    <button onclick="App.downloadImage(${JSON.stringify(order).replace(/"/g, '&quot;')})"
+                                                            class="mt-3 text-sm text-blue-600 hover:text-blue-800">
+                                                        ⬇️ Télécharger l'image
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <button onclick="App.deleteOrder(${order.id})" 
+                                                    class="text-red-500 hover:text-red-700 p-2">
+                                                🗑️
+                                            </button>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+
+                            ${this.orders.length === 0 ? `
+                                <div class="text-center py-12 text-gray-500">
+                                    Aucune commande pour le moment
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            },
+
+            renderForm() {
+                return `
+                    <div class="min-h-screen bg-gray-50">
+                        <div class="bg-white border-b">
+                            <div class="max-w-4xl mx-auto px-6 py-8">
+                                <div class="flex items-center justify-between">
+                                    <div>
+                                        <h1 class="text-4xl font-light text-gray-900">Tasse personnalisée Noël</h1>
+                                        <p class="text-gray-600 mt-2">Créez votre tasse unique avec le logo Boulanger</p>
+                                    </div>
+                                    <span class="text-5xl">🎁</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="max-w-4xl mx-auto px-6 py-12">
+                            ${this.submitted ? `
+                                <div class="mb-6 bg-green-50 border border-green-200 rounded-lg p-4 flex items-center gap-3">
+                                    <span class="text-2xl">✅</span>
+                                    <span class="text-green-800">Votre commande a été enregistrée avec succès !</span>
+                                </div>
+                            ` : ''}
+
+                            <div class="bg-white rounded-lg shadow-sm p-8 border">
+                                <div class="space-y-8">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                                            Votre nom
+                                        </label>
+                                        <input
+                                            type="text"
+                                            id="nameInput"
+                                            value="${this.formData.name}"
+                                            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                            placeholder="Prénom Nom"
+                                        >
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                                            Texte personnalisé (max 50 caractères)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            id="textInput"
+                                            maxlength="50"
+                                            value="${this.formData.text}"
+                                            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                            placeholder="Ex: Meilleurs voeux 2025 !"
+                                        >
+                                        <p class="text-sm text-gray-500 mt-1">
+                                            <span id="charCount">${this.formData.text.length}</span>/50 caractères
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-3">
+                                            Votre image personnalisée
+                                        </label>
+                                        <div class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-400 transition">
+                                            ${this.formData.imagePreview ? `
+                                                <div class="space-y-4">
+                                                    <img src="${this.formData.imagePreview}" alt="Aperçu" class="max-h-64 mx-auto rounded-lg">
+                                                    <button type="button" id="removeImage" class="text-sm text-red-500 hover:text-red-700">
+                                                        Changer l'image
+                                                    </button>
+                                                </div>
+                                            ` : `
+                                                <label class="cursor-pointer block">
+                                                    <div class="text-6xl mb-3">📤</div>
+                                                    <p class="text-gray-600 mb-1">Cliquez pour ajouter une image</p>
+                                                    <p class="text-sm text-gray-500">PNG, JPG jusqu'à 5MB</p>
+                                                    <input type="file" id="imageInput" accept="image/*" class="hidden">
+                                                </label>
+                                            `}
+                                        </div>
+                                    </div>
+
+                                    <div class="pt-4">
+                                        <button
+                                            id="submitBtn"
+                                            class="w-full bg-blue-600 text-white py-4 rounded-lg hover:bg-blue-700 transition font-medium text-lg"
+                                        >
+                                            Valider ma commande
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mt-8 text-center">
+                                <button onclick="App.isAdmin = true; App.render();" 
+                                        class="text-sm text-gray-400 hover:text-gray-600">
+                                    Accès administrateur
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            },
+
+            attachEvents() {
+                const nameInput = document.getElementById('nameInput');
+                const textInput = document.getElementById('textInput');
+                const imageInput = document.getElementById('imageInput');
+                const submitBtn = document.getElementById('submitBtn');
+                const removeImage = document.getElementById('removeImage');
+                const charCount = document.getElementById('charCount');
+
+                if (nameInput) {
+                    nameInput.addEventListener('input', (e) => {
+                        this.formData.name = e.target.value;
+                    });
+                }
+
+                if (textInput) {
+                    textInput.addEventListener('input', (e) => {
+                        this.formData.text = e.target.value;
+                        if (charCount) charCount.textContent = e.target.value.length;
+                    });
+                }
+
+                if (imageInput) {
+                    imageInput.addEventListener('change', (e) => this.handleImageUpload(e));
+                }
+
+                if (submitBtn) {
+                    submitBtn.addEventListener('click', () => this.handleSubmit());
+                }
+
+                if (removeImage) {
+                    removeImage.addEventListener('click', () => {
+                        this.formData.image = null;
+                        this.formData.imagePreview = null;
+                        this.render();
+                    });
+                }
+            }
+        };
+
+        // Initialisation au chargement
+        document.addEventListener('DOMContentLoaded', () => App.init());
+    </script>
+</body>
+</html>
